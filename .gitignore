@@ -1,0 +1,42 @@
+# Python
+# Compiled source
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Environments
+.venv/
+venv/
+env/
+# Poetry
+.python-version
+
+# Editor/IDE-specific files
+.vscode/        # Visual Studio Code
+.idea/          # JetBrains IDEs (PyCharm, etc)
+
+# Distribution / build
+dist/
+build/
+*.egg-info/
+.ruff_cache/    # Ruff linter cache
+
+# mypy
+.mypy_cache/
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# Misc
+*.log
+*.seed
+*.sqlite3       # Local SQLite database files
+.env            # Environment variables/secrets
+.flaskenv
+
+# OS-specific
+.DS_Store       # macOS
+Thumbs.db       # Windows
+
+converted.json
