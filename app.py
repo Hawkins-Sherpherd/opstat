@@ -8,7 +8,11 @@ import threading
 app = Flask(__name__, template_folder='templates')
 
 # 配置日志
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(
+        filename = 'serve.log',
+        level = logging.INFO,
+        format = '%(asctime)s - %(levelname)s - %(message)s'
+    )
 logger = logging.getLogger(__name__)
 
 # DataSource 缓存与锁，用于基于文件 mtime 的按需重载

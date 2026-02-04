@@ -8,6 +8,7 @@ Environment variables:
   OPSTAT_PORT - port to bind (default: 5000)
 """
 import os
+import logging
 from waitress import serve
 
 try:
@@ -25,4 +26,5 @@ def main():
 
 
 if __name__ == '__main__':
+    logging.info('This message indicates a new run.')
     main()
