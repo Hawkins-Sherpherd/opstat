@@ -1,5 +1,5 @@
 # 这里输入文件路径
-source_path = "C:\\Users\\haksr\\Documents\\运营数据表xlsx.xlsx"
+source_path = "运营数据表xlsx.xlsx"
 
 # 输出文件路径，输出的文件是 json 格式
 data_dest_path = ".\\"
