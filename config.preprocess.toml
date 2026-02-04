@@ -2,7 +2,7 @@
 source_path = "运营数据表xlsx.xlsx"
 
 # 输出文件路径，输出的文件是 json 格式
-data_dest_path = ".\\"
+data_dest_path = ""
 
 # 工作表名称
 work_sheet_name = "数据录入"
