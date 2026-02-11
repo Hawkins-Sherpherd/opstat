@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>管理后台</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #1a1a1a; color: #fff;
+            display: flex; height: 100vh; overflow: hidden;
+        }
+
+        .session-expiring {
+            color: #ff4444 !important;
+            font-weight: bold;
+        }
+
+        /* 布局控制 */
+        .header {
+            position: fixed; top: 0; left: 0; right: 0; height: 60px;
+            background: #0d0d0d; border-bottom: 1px solid #333;
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 20px; z-index: 100;
+        }
+        .header h1 { font-size: 20px; color: #00d4ff; }
+        .sidebar {
+            position: fixed; left: 0; top: 60px; bottom: 0; width: 250px;
+            background: #222; border-right: 1px solid #333; overflow-y: auto; padding: 20px 0;
+        }
+        .main-content { margin-left: 250px; margin-top: 60px; flex: 1; overflow-y: auto; padding: 30px; }
+
+        /* 导航 */
+        .nav-item { padding: 12px 20px; cursor: pointer; transition: all 0.3s; border-left: 3px solid transparent; }
+        .nav-item:hover, .nav-item.active { background: #333; color: #00d4ff; border-left-color: #00d4ff; }
+        .nav-group-title { padding: 10px 20px; font-size: 12px; color: #888; text-transform: uppercase; }
+
+        /* 表格与容器 */
+        .content-section { display: none; }
+        .content-section.active { display: block; }
+        .table-container { background: #2a2a2a; border-radius: 8px; padding: 20px; margin-bottom: 20px; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 10px; table-layout: fixed; }
+        th { background: #333; padding: 12px; text-align: left; color: #00d4ff; border-bottom: 1px solid #444; }
+        td { padding: 10px; border-bottom: 1px solid #333; overflow: hidden; text-overflow: ellipsis; }
+        
+        /* 交互样式 */
+        .editable { cursor: pointer; padding: 8px; border-radius: 4px; min-height: 35px; }
+        .editable:hover { background: #3d3d3d; }
+        .editable.editing { background: #00d4ff; color: #000; padding: 0; }
+        .editable input, .editable select { 
+            width: 100%; padding: 8px; background: #1a1a1a; color: #fff; border: 1px solid #00d4ff; 
+        }
+        .disabled-cell { cursor: not-allowed; color: #666; background: rgba(255,255,255,0.02); }
+
+        /* 分页 */
+        .pagination { display: flex; justify-content: center; align-items: center; gap: 15px; margin-top: 10px; }
+        .page-btn { padding: 5px 15px; background: #333; border: 1px solid #444; color: #fff; cursor: pointer; border-radius: 4px; }
+        .page-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+        /* 分割与新增区域 */
+        .divider { border: 0; border-top: 1px solid #444; margin: 40px 0 20px; position: relative; }
+        .divider::after { content: "新增数据录入"; position: absolute; top: -12px; left: 20px; background: #1a1a1a; padding: 0 10px; color: #888; font-size: 14px; }
+        
+        .add-row-btn { 
+            width: 100%; padding: 8px; background: transparent; border: 1px dashed #00d4ff; 
+            color: #00d4ff; cursor: pointer; margin-top: 5px; 
+        }
+        .add-row-btn:hover { background: rgba(0, 212, 255, 0.1); }
+
+        /* 通用组件 */
+        .btn { padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        .btn-primary { background: #00d4ff; color: #000; }
+        .btn-secondary { background: #444; color: #fff; }
+        .btn-danger { background: #ff4444; color: #fff; }
+        .button-group { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+        .alert { padding: 15px; border-radius: 4px; margin-bottom: 20px; display: none; }
+        .alert.show { display: block; }
+        .alert-success { background: #2a5a2a; color: #7fff7f; }
+        .alert-error { background: #5a2a2a; color: #ff7f7f; }
+
+        /* 删除标记样式 */
+        .row-marked-delete { background: rgba(255, 68, 68, 0.2) !important; }
+        .row-marked-delete td { color: #ff7f7f; text-decoration: line-through; }
+
+        /* 提交区模态框 */
+        .changes-modal { 
+            display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; 
+            background: rgba(0,0,0,0.85); z-index: 1000; align-items: center; justify-content: center; 
+        }
+        .changes-modal.show { display: flex; }
+        .changes-modal-content { 
+            background: #2a2a2a; border-radius: 8px; width: 85%; max-width: 1000px; 
+            max-height: 85vh; display: flex; flex-direction: column;
+        }
+        .changes-modal-header { 
+            padding: 20px; border-bottom: 1px solid #444; 
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .changes-modal-header h2 { color: #00d4ff; margin: 0; }
+        .changes-modal-body { padding: 20px; overflow-y: auto; flex: 1; }
+        .changes-modal-footer { 
+            padding: 20px; border-top: 1px solid #444; 
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .changes-section-group {
+            margin-bottom: 25px;
+            border: 1px solid #333;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        .changes-section-header {
+            background: #333;
+            padding: 12px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #444;
+        }
+        .changes-section-title {
+            color: #00d4ff;
+            font-weight: bold;
+            font-size: 15px;
+        }
+        .changes-section-badge {
+            background: #00d4ff;
+            color: #000;
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .changes-section-body {
+            padding: 10px;
+            background: #2a2a2a;
+        }
+        .change-item { 
+            background: #1a1a1a; padding: 12px; margin-bottom: 8px; 
+            border-radius: 4px; border-left: 3px solid #00d4ff;
+        }
+        .change-item.delete-change { border-left-color: #ff4444; }
+        .change-item-header { 
+            display: flex; justify-content: space-between; align-items: center; 
+            margin-bottom: 8px;
+        }
+        .change-type-badge { 
+            padding: 3px 8px; border-radius: 3px; font-size: 11px; font-weight: bold;
+        }
+        .change-type-upsert { background: #00d4ff; color: #000; }
+        .change-type-delete { background: #ff4444; color: #fff; }
+        .change-details { color: #ccc; font-size: 13px; }
+        .change-details div { margin: 4px 0; }
+        .no-changes { text-align: center; padding: 60px 20px; color: #888; font-size: 16px; }
+        .stats-summary {
+            display: flex;
+            gap: 20px;
+            color: #ccc;
+            font-size: 14px;
+        }
+        .stats-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .modal { 
+            display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; 
+            background: rgba(0,0,0,0.8); z-index: 1000; justify-content: center; align-items: center; 
+        }
+        .modal.show { display: flex; }
+        .modal-content { background: #2a2a2a; padding: 25px; border-radius: 8px; width: 400px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div style="display: flex; align-items: center; gap: 20px;">
+            <h1>管理后台</h1>
+            <div id="session-info" style="display: flex; align-items: center; gap: 15px;">
+                <span id="user-info">当前用户：<span id="username-display">{{ username }}</span></span>
+                <span id="session-time">当前会话剩余时间：<span id="remaining-time">计算中...</span></span>
+            </div>
+        </div>
+        <div style="display: flex; gap: 15px; align-items: center;">
+            <button class="btn btn-secondary" onclick="showUnifiedChangesModal()" style="padding: 8px 16px;">
+                查看提交区 (<span id="total-change-count">0</span>)
+            </button>
+            <a href="/logout" class="logout-btn btn btn-danger">退出登录</a>
+        </div>
+    </div>
+
+    <div class="sidebar">
+        <div class="nav-group">
+            <div class="nav-group-title">数据管理</div>
+            <div class="nav-item active" data-section="daily_yinlang">日收入音浪</div>
+            <div class="nav-item" data-section="non_unique">回流趋势</div>
+            <div class="nav-item" data-section="hongbao">红包</div>
+            <div class="nav-item" data-section="vivo">VIVO</div>
+            <div class="nav-item" data-section="bytedance">字节</div>
+            <div class="nav-item" data-section="qq">QQ</div>
+            <div class="nav-item" data-section="archived_income">归档总收入</div>
+            <div class="nav-item" data-section="product_manage">产品管理</div>
+        </div>
+        <div class="nav-group">
+            <div class="nav-group-title">用户管理</div>
+            <div class="nav-item" data-section="user_manage">普通用户</div>
+            <div class="nav-item" data-section="admin_manage">管理员</div>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div id="section-container">
+            </div>
+    </div>
+
+    <div class="modal" id="passwordModal">
+        <div class="modal-content">
+            <h2 style="margin-bottom:15px; color:#00d4ff">安全确认</h2>
+            <p style="margin-bottom:10px; color:#ccc">请输入管理员密码以提交变更:</p>
+            <input type="password" id="adminPassword" style="width:100%; padding:10px; margin-bottom:20px; background:#111; color:#fff; border:1px solid #444">
+            <div style="display:flex; justify-content:flex-end; gap:10px">
+                <button class="btn btn-secondary" onclick="closeModal('passwordModal')">取消</button>
+                <button class="btn btn-primary" onclick="confirmAndSubmit()">确认提交</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="changes-modal" id="changesModal">
+        <div class="changes-modal-content">
+            <div class="changes-modal-header">
+                <h2>📋 所有待提交的变更</h2>
+                <button class="btn btn-secondary" style="padding: 5px 15px;" onclick="closeChangesModal()">✕</button>
+            </div>
+            <div class="changes-modal-body" id="changesModalBody">
+                <!-- 动态生成内容 -->
+            </div>
+            <div class="changes-modal-footer">
+                <div class="stats-summary" id="changesSummary">
+                    <!-- 统计信息 -->
+                </div>
+                <div style="display: flex; gap: 10px;">
+                    <button class="btn btn-secondary" onclick="closeChangesModal()">关闭</button>
+                    <button class="btn btn-danger" onclick="clearAllChanges()">清空所有变更</button>
+                    <button class="btn btn-primary" onclick="submitFromChangesModal()">提交全部</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. 初始化数据结构 ---
+        const PAGE_SIZE = 10;
+        const sections = ['daily_yinlang', 'non_unique', 'hongbao', 'vivo', 'bytedance', 'qq', 'archived_income', 'product_manage', 'user_manage', 'admin_manage'];
+        const categoryMap = { daily_yinlang: '日收入音浪', non_unique: '回流', hongbao: '红包', vivo: 'VIVO', bytedance: '字节', qq: 'QQ', archived_income: '归档总收入' };
+
+        const dataCache = {};     // 已有数据
+        const changeLog = {};     // 存储修改/删除: { rowIndex: { type: 'upsert'/'delete', data: {} } }
+        const insertCache = {};   // 存储新增表数据: [ {product: '', date: '', ...}, ... ]
+        const currentPage = {};   // 当前页码
+        let productList = [];
+        let activeSection = 'daily_yinlang';
+        
+        // 简单日志对象
+        const logger = {
+            info: (msg) => console.log('[INFO]', msg),
+            warn: (msg) => console.warn('[WARN]', msg),
+            error: (msg) => console.error('[ERROR]', msg)
+        };
+
+        // --- 2. 页面初始化 ---
+        document.addEventListener('DOMContentLoaded', async () => {
+            initSections();
+            setupNav();
+            await loadProducts();
+            await loadAllData();
+        });
+
+        function initSections() {
+            const container = document.getElementById('section-container');
+            sections.forEach(s => {
+                dataCache[s] = [];
+                changeLog[s] = {};
+                insertCache[s] = [{}, {}]; // 默认两行
+                currentPage[s] = 1;
+
+                const div = document.createElement('div');
+                div.id = `content-${s}`;
+                div.className = `content-section ${s === activeSection ? 'active' : ''}`;
+                div.innerHTML = `
+                    <h2 style="margin-bottom:20px">${categoryMap[s] || (s==='product_manage'?'产品管理':'用户管理')}</h2>
+                    <div id="alert-${s}" class="alert"></div>
+                    
+                    <div class="table-container">
+                        <table id="table-display-${s}"></table>
+                        <div class="pagination" id="pager-${s}"></div>
+                    </div>
+
+                    <div class="divider"></div>
+
+                    <div class="table-container" style="border: 1px solid #333">
+                        <table id="table-insert-${s}"></table>
+                        <button class="add-row-btn" onclick="addNewRow('${s}')">+ 添加一行</button>
+                    </div>
+
+                    
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function setupNav() {
+            document.querySelectorAll('.nav-item').forEach(item => {
+                item.onclick = () => {
+                    document.querySelectorAll('.nav-item').forEach(x => x.classList.remove('active'));
+                    item.classList.add('active');
+                    document.querySelectorAll('.content-section').forEach(x => x.classList.remove('active'));
+                    const s = item.dataset.section;
+                    document.getElementById(`content-${s}`).classList.add('active');
+                    activeSection = s;
+                };
+            });
+        }
+
+        // --- 3. 数据加载 ---
+        async function loadProducts() {
+            try {
+                const r = await fetch('/api/products');
+                const j = await r.json();
+                if(j.success) productList = j.products || [];
+            } catch(e) { console.error("加载产品失败", e); }
+        }
+
+        // --- 3. 数据加载 ---
+        async function loadAllData() {
+            for(const s of sections) {
+                if(categoryMap[s] && s !== 'archived_income') {
+                    // 数据类别（音浪、回流等）
+                    const r = await fetch(`/api/data/${s}`);
+                    const j = await r.json();
+                    if(j.success) dataCache[s] = j.data || [];
+                } else if(s === 'archived_income') {
+                    // 归档总收入 - 特殊处理
+                    try {
+                        const r = await fetch('/api/admin/archived_income');
+                        const j = await r.json();
+                        if(j.success) {
+                            dataCache[s] = j.data || [];
+                        }
+                    } catch(e) {
+                        console.error("加载归档总收入数据失败", e);
+                        dataCache[s] = [];
+                    }
+                } else if(s === 'product_manage') {
+                    // 产品管理 - 从 products 接口获取
+                    try {
+                        const r = await fetch('/api/products');
+                        const j = await r.json();
+                        if(j.success) {
+                            // 将产品数组转换为对象数组格式
+                            dataCache[s] = (j.products || []).map(name => ({ name }));
+                        }
+                    } catch(e) {
+                        console.error("加载产品管理数据失败", e);
+                        dataCache[s] = [];
+                    }
+                } else if(s === 'user_manage' || s === 'admin_manage') {
+                    // 用户管理
+                    const type = s === 'admin_manage' ? 'admin' : 'viewer';
+                    const r = await fetch(`/api/admin/users?type=${type}`);
+                    const j = await r.json();
+                    if(j.success) dataCache[s] = j.users || [];
+                } else {
+                    dataCache[s] = [];
+                }
+                renderTables(s);
+            }
+        }
+
+        function renderTables(s) {
+            renderDisplayTable(s);
+            renderInsertTable(s);
+        }
+
+        function renderDisplayTable(s) {
+            const tbody = document.getElementById(`table-display-${s}`);
+            const pager = document.getElementById(`pager-${s}`);
+            
+            const data = dataCache[s] || [];
+            const totalPages = Math.max(1, Math.ceil(data.length / PAGE_SIZE));
+            const page = Math.min(currentPage[s], totalPages);
+            const start = (page - 1) * PAGE_SIZE;
+            const end = Math.min(start + PAGE_SIZE, data.length);
+
+            tbody.innerHTML = getHeaders(s);
+            for(let i = start; i < end; i++) {
+                const row = document.createElement('tr');
+                
+                // 检查是否标记为删除
+                const isMarkedDelete = changeLog[s][i] && changeLog[s][i].type === 'delete';
+                if(isMarkedDelete) {
+                    row.className = 'row-marked-delete';
+                }
+                
+                row.innerHTML = getRowHtml(s, data[i], i, 'update');
+                tbody.appendChild(row);
+            }
+
+            pager.innerHTML = `
+                <button class="page-btn" onclick="movePage('${s}', -1)" ${page <= 1 ? 'disabled' : ''}>上一页</button>
+                <span>第 ${page} / ${totalPages} 页</span>
+                <button class="page-btn" onclick="movePage('${s}', 1)" ${page >= totalPages ? 'disabled' : ''}>下一页</button>
+            `;
+        }
+
+        function renderInsertTable(s) {
+            const tbody = document.getElementById(`table-insert-${s}`);
+            tbody.innerHTML = getHeaders(s);
+            insertCache[s].forEach((row, idx) => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = getRowHtml(s, row, idx, 'insert');
+                tbody.appendChild(tr);
+            });
+        }
+
+        // --- 4. 核心渲染辅助 ---
+        function getHeaders(s) {
+            if(s === 'archived_income') return '<tr><th>日期</th><th>收入（自动计算）</th><th>操作</th></tr>';
+            if(categoryMap[s]) return '<tr><th>产品</th><th>日期</th><th>收入</th><th>操作</th></tr>';
+            if(s === 'product_manage') return '<tr><th>产品名</th><th>操作</th></tr>';
+            // 用户管理添加密码列
+            if(s === 'user_manage' || s === 'admin_manage') return '<tr><th>用户名</th><th>密码</th><th>操作</th></tr>';
+            return '<tr><th>用户名</th><th>操作</th></tr>';
+        }
+
+        function getRowHtml(section, row, idx, mode) {
+            let cells = '';
+            if(section === 'archived_income') {
+                // 归档总收入：只有日期和收入（收入不可编辑）
+                cells += makeTd(section, 'date', row.date, idx, mode);
+                cells += makeTd(section, 'income', row.income, idx, mode, false, true); // 第5个参数false表示非下拉，第6个参数true表示禁用编辑
+            } else if(categoryMap[section]) {
+                cells += makeTd(section, 'product', row.product, idx, mode, true);
+                cells += makeTd(section, 'date', row.date, idx, mode);
+                cells += makeTd(section, 'income', row.income, idx, mode);
+            } else if(section === 'product_manage') {
+                cells += makeTd(section, 'name', row.name, idx, mode);
+            } else if(section === 'user_manage' || section === 'admin_manage') {
+                // 用户管理：用户名 + 密码列
+                cells += makeTd(section, 'username', row.username, idx, mode);
+                cells += makePasswordTd(section, idx, mode);
+            } else {
+                cells += makeTd(section, 'username', row.username, idx, mode);
+            }
+            
+            if(mode === 'update') {
+                // 检查是否已标记删除
+                const isMarkedDelete = changeLog[section][idx] && changeLog[section][idx].type === 'delete';
+                const btnText = isMarkedDelete ? '撤销' : '删除';
+                const btnClass = isMarkedDelete ? 'btn-secondary' : 'btn-danger';
+                cells += `<td><button class="${btnClass} btn" style="padding:2px 8px" onclick="deleteExisting('${section}', ${idx})">${btnText}</button></td>`;
+            } else {
+                cells += `<td><button class="btn-secondary btn" style="padding:2px 8px" onclick="clearInsertRow('${section}', ${idx})">清空</button></td>`;
+            }
+            
+            return cells;
+        }
+
+        function makeTd(section, field, val, idx, mode, isSelect=false, disabled=false) {
+            // 严格检查 null 和 undefined，允许 0 和空字符串显示
+            const displayVal = (val !== null && val !== undefined && val !== '') 
+                ? val 
+                : (mode === 'insert' ? '<span style="color:#555">点击输入...</span>' : '');
+            
+            // 如果禁用编辑，添加disabled-cell样式并移除onclick
+            if(disabled) {
+                return `<td><div class="editable disabled-cell">${displayVal}</div></td>`;
+            }
+            
+            return `<td><div class="editable" onclick="startEdit(this, '${section}', '${field}', ${idx}, '${mode}', ${isSelect})">${displayVal}</div></td>`;
+        }
+
+        // 专门为密码列创建的TD函数
+        function makePasswordTd(section, idx, mode) {
+            // 恒定显示8个星号
+            const displayVal = '********';
+            return `<td><div class="editable" onclick="startPasswordEdit(this, '${section}', ${idx}, '${mode}')">${displayVal}</div></td>`;
+        }
+
+        // --- 5. 编辑交互逻辑 ---
+        function startEdit(container, section, field, idx, mode, isSelect) {
+            if(container.querySelector('input, select')) return;
+            
+            // 获取原始值，允许 0 和空字符串
+            const originalVal = (mode === 'insert' ? insertCache[section][idx][field] : dataCache[section][idx][field]);
+            const valueToEdit = (originalVal !== null && originalVal !== undefined) ? originalVal : '';
+            
+            container.classList.add('editing');
+            container.innerHTML = '';
+
+            let el;
+            if(isSelect && field === 'product') {
+                el = document.createElement('select');
+                el.innerHTML = '<option value="">请选择</option>' + productList.map(p => `<option value="${p}" ${p===valueToEdit?'selected':''}>${p}</option>`).join('');
+            } else {
+                el = document.createElement('input');
+                el.type = field === 'date' ? 'date' : 'text';
+                el.value = valueToEdit;
+            }
+
+            container.appendChild(el);
+            el.focus();
+            
+            if(!isSelect && typeof el.select === 'function') el.select();
+
+            const finish = async () => {
+                let newVal = el.value.trim(); // 获取输入值并去除首尾空格
+                
+                // --- 新增：收入值验证逻辑 ---
+                if (field === 'income') {
+                    // 如果输入为空，在 insert 模式下允许，在 update 模式下视为 0 或保持原样
+                    if (newVal !== "") {
+                        const numericVal = Number(newVal);
+                        // 验证：必须是数字、且大于等于 0
+                        if (isNaN(numericVal) || numericVal < 0) {
+                            alert("输入错误：收入值必须是一个非负数字。");
+                            // 恢复显示原本的值（如果原本没值则显示占位符）
+                            container.classList.remove('editing');
+                            container.innerHTML = (originalVal !== null && originalVal !== undefined && originalVal !== '') 
+                                ? originalVal 
+                                : (mode === 'insert' ? '<span style="color:#555">点击输入...</span>' : '');
+                            return; // 拦截后续逻辑，不保存变更
+                        }
+                        // 验证通过，格式化为干净的数字字符串（可选）
+                        newVal = numericVal.toString();
+                    }
+                }
+                // --- 验证结束 ---
+                container.classList.remove('editing');
+                container.innerHTML = newVal || (mode === 'insert' ? '<span style="color:#555">点击输入...</span>' : '');
+                
+                if(mode === 'insert') {
+                    insertCache[section][idx][field] = newVal;
+                    
+                    // 归档总收入：当日期填写后，自动计算收入
+                    if(section === 'archived_income' && field === 'date' && newVal) {
+                        await calculateAndFillIncome(section, idx, newVal, mode);
+                    }
+                    
+                    updateTotalChangeCount();
+                } else {
+                    // 使用严格比较，允许 0 作为有效值
+                    if(String(newVal) !== String(originalVal)) {
+                        dataCache[section][idx][field] = newVal;
+                        changeLog[section][idx] = { type: 'upsert', data: dataCache[section][idx] };
+                        
+                        // 归档总收入：当日期修改后，自动重新计算收入
+                        if(section === 'archived_income' && field === 'date' && newVal) {
+                            await calculateAndFillIncome(section, idx, newVal, mode);
+                        }
+                        
+                        updateTotalChangeCount();
+                    }
+                }
+            };
+
+            el.onblur = finish;
+            el.onkeydown = (e) => { if(e.key === 'Enter') finish(); };
+        }
+
+        // 自动计算归档总收入
+        async function calculateAndFillIncome(section, idx, date, mode) {
+            try {
+                const response = await fetch('/api/admin/calculate_daily_income', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ date: date })
+                });
+                
+                const result = await response.json();
+                
+                if(result.success) {
+                    // 填充计算出的收入
+                    if(mode === 'insert') {
+                        insertCache[section][idx]['income'] = result.income;
+                    } else {
+                        dataCache[section][idx]['income'] = result.income;
+                        if(!changeLog[section][idx]) {
+                            changeLog[section][idx] = { type: 'upsert', data: {} };
+                        }
+                        changeLog[section][idx].data = dataCache[section][idx];
+                    }
+                    
+                    // 重新渲染表格以显示计算出的收入
+                    renderTables(section);
+                    
+                    showMsg(section, `✓ 已自动计算 ${date} 的总收入: ${result.income.toLocaleString()}`, 'success');
+                } else {
+                    showMsg(section, `✗ 无法计算收入: ${result.message}`, 'error');
+                }
+            } catch(error) {
+                console.error('计算收入失败:', error);
+                showMsg(section, '✗ 计算收入时发生错误', 'error');
+            }
+        }
+
+        // 密码编辑专用函数
+        function startPasswordEdit(container, section, idx, mode) {
+            if(container.querySelector('input')) return;
+            
+            container.classList.add('editing');
+            container.innerHTML = '';
+
+            const el = document.createElement('input');
+            el.type = 'password';
+            el.placeholder = '请输入新密码';
+            el.value = '';
+
+            container.appendChild(el);
+            el.focus();
+
+            const finish = () => {
+                const newPassword = el.value.trim();
+                
+                // 检查密码是否为空
+                if(!newPassword) {
+                    // 密码为空，恢复默认状态，不提交变更
+                    container.classList.remove('editing');
+                    container.innerHTML = '********';
+                    showMsg(section, '⚠️ 密码不能为空，未保存修改', 'error');
+                    return;
+                }
+                
+                // 密码不为空，保存变更
+                container.classList.remove('editing');
+                container.innerHTML = '********';
+                
+                if(mode === 'insert') {
+                    // 新增行：保存密码和标记
+                    insertCache[section][idx]['password'] = newPassword;
+                    insertCache[section][idx]['passwordChanged'] = true;
+                    updateTotalChangeCount();
+                    showMsg(section, '✓ 密码已设置', 'success');
+                } else {
+                    // 更新行：保存密码和标记
+                    if(!changeLog[section][idx]) {
+                        changeLog[section][idx] = { type: 'upsert', data: {...dataCache[section][idx]} };
+                    }
+                    changeLog[section][idx].data.password = newPassword;
+                    changeLog[section][idx].data.passwordChanged = true;
+                    updateTotalChangeCount();
+                    showMsg(section, '✓ 密码已修改', 'success');
+                }
+            };
+
+            el.onblur = finish;
+            el.onkeydown = (e) => { if(e.key === 'Enter') finish(); };
+        }
+
+        // --- 6. 功能操作 ---
+        function movePage(s, step) {
+            currentPage[s] += step;
+            renderDisplayTable(s);
+        }
+
+        function addNewRow(s) {
+            insertCache[s].push({});
+            renderInsertTable(s);
+            updateTotalChangeCount();
+        }
+
+        function clearInsertRow(s, idx) {
+            insertCache[s][idx] = {};
+            renderInsertTable(s);
+            updateTotalChangeCount();
+        }
+
+        function deleteExisting(s, idx) {
+            const row = dataCache[s][idx];
+            
+            // 检查是否已经标记为删除
+            if(changeLog[s][idx] && changeLog[s][idx].type === 'delete') {
+                // 撤销删除
+                delete changeLog[s][idx];
+                logger.info(`Unmarked for deletion: ${s}, idx=${idx}`);
+            } else {
+                // 标记为删除
+                if(categoryMap[s]) {
+                    // 数据类别删除
+                    changeLog[s][idx] = { 
+                        type: 'delete', 
+                        data: {
+                            product: row.product,
+                            date: row.date
+                        }
+                    };
+                } else if(s === 'product_manage') {
+                    changeLog[s][idx] = { 
+                        type: 'delete', 
+                        data: { name: row.name }
+                    };
+                } else {
+                    // 用户管理删除
+                    changeLog[s][idx] = { 
+                        type: 'delete', 
+                        username: row.username
+                    };
+                }
+                logger.info(`Marked for deletion: ${s}, idx=${idx}`);
+            }
+            
+            // 重新渲染表格以显示标记
+            renderDisplayTable(s);
+            updateTotalChangeCount();
+        }
+
+        // --- 7. 提交逻辑 (修正版) ---
+        let pendingSect = '';
+        function openSubmitModal(s) {
+            pendingSect = s;
+            document.getElementById('passwordModal').classList.add('show');
+        }
+
+        function closeModal(id) { 
+            document.getElementById(id).classList.remove('show'); 
+            document.getElementById('adminPassword').value = '';
+        }
+
+        function submitFromChangesModal() {
+            // 收集所有有变更的section
+            const sectionsWithChanges = sections.filter(s => updateChangeCount(s) > 0);
+            
+            if(sectionsWithChanges.length === 0) {
+                alert('没有待提交的变更');
+                return;
+            }
+            
+            closeChangesModal();
+            
+            // 保存要提交的sections列表
+            window.pendingSubmitSections = sectionsWithChanges;
+            
+            // 打开密码确认模态框
+            document.getElementById('passwordModal').classList.add('show');
+        }
+
+        async function confirmAndSubmit() {
+            const pwd = document.getElementById('adminPassword').value;
+            if(!pwd) return alert("请输入密码");
+
+            try {
+                // 1. 验证密码
+                const v = await fetch('/api/admin/verify-password', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({password: pwd})
+                });
+                const vResult = await v.json();
+                if(!vResult.success) {
+                    alert("密码错误");
+                    return;
+                }
+
+                closeModal('passwordModal');
+
+                // 2. 检查是提交单个section还是多个section
+                if(window.pendingSubmitSections && window.pendingSubmitSections.length > 0) {
+                    // 从提交区提交多个section
+                    const sectionsList = window.pendingSubmitSections;
+                    window.pendingSubmitSections = null;
+                    
+                    if(sectionsList.length === 1) {
+                        await submitSingleSection(sectionsList[0]);
+                    } else {
+                        await submitMultipleSections(sectionsList, 0);
+                    }
+                } else if(pendingSect) {
+                    // 从单个section的提交按钮提交
+                    await submitSingleSection(pendingSect);
+                }
+                
+            } catch(e) { 
+                console.error('提交错误:', e);
+                showMsg(activeSection, "提交失败: " + e.message, "error"); 
+                closeModal('passwordModal');
+            }
+        }
+
+        async function submitSingleSection(section) {
+            // 2. 准备数据 - 根据不同类型构造不同的 changes 数组
+            const allChanges = [];
+            
+            // 处理已有数据的修改和删除
+            const updates = Object.values(changeLog[section]);
+            allChanges.push(...updates);
+            
+            // 处理新增数据
+            const inserts = insertCache[section]
+                .filter(row => {
+                    // 检查是否有有效数据（排除空对象，但允许值为0）
+                    if(categoryMap[section]) {
+                        // 数据类别需要 product 和 date 至少有一个非空
+                        return row.product || row.date;
+                    } else if(section === 'product_manage') {
+                        return row.name;
+                    } else {
+                        // 用户管理需要 username 非空
+                        return row.username;
+                    }
+                })
+                .map(row => {
+                    // 根据 section 类型构造数据
+                    if(categoryMap[section]) {
+                        // 数据类别
+                        return {
+                            type: 'upsert',
+                            data: {
+                                product: row.product || '',
+                                date: row.date || '',
+                                income: row.income !== undefined && row.income !== '' ? row.income : '0'
+                            }
+                        };
+                    } else if(section === 'product_manage') {
+                        // 产品管理
+                        return {
+                            type: 'upsert',
+                            data: {
+                                name: row.name || ''
+                            }
+                        };
+                    } else {
+                        // 用户管理
+                        return {
+                            type: 'upsert',
+                            data: {
+                                username: row.username || '',
+                                password: 'default123',  // 新用户默认密码
+                                passwordChanged: true
+                            }
+                        };
+                    }
+                });
+            
+            allChanges.push(...inserts);
+            
+            if(allChanges.length === 0) {
+                alert("没有检测到任何变更");
+                return;
+            }
+
+            // 3. 构造请求体
+            const payload = {
+                category: categoryMap[section] || '',
+                section: section,
+                changes: allChanges
+            };
+
+            console.log('提交数据:', payload); // 调试用
+
+            // 4. 发送请求
+            const res = await fetch('/api/admin/submit', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+
+            const result = await res.json();
+            
+            if(result.success) {
+                showMsg(section, result.message || "提交成功", "success");
+                // 清空变更记录
+                changeLog[section] = {};
+                insertCache[section] = [{}, {}];
+                // 重新加载数据
+                await loadAllData();
+                // 更新计数
+                updateTotalChangeCount();
+            } else {
+                showMsg(section, "提交失败: " + (result.message || '未知错误'), "error");
+            }
+        }
+
+        function showMsg(s, msg, type) {
+            const el = document.getElementById(`alert-${s}`);
+            el.className = `alert alert-${type} show`;
+            el.textContent = msg;
+            setTimeout(() => el.classList.remove('show'), 3000);
+        }
+
+        // --- 8. 统一提交区管理功能 ---
+        
+        function updateChangeCount(s) {
+            // 计算单个section的变更数
+            const updateCount = Object.keys(changeLog[s]).length;
+            const insertCount = insertCache[s].filter(row => {
+                if(categoryMap[s]) {
+                    return row.product || row.date;
+                } else if(s === 'product_manage') {
+                    return row.name;
+                } else {
+                    return row.username;
+                }
+            }).length;
+            
+            return updateCount + insertCount;
+        }
+
+        function updateTotalChangeCount() {
+            // 计算所有section的总变更数
+            let total = 0;
+            sections.forEach(s => {
+                total += updateChangeCount(s);
+            });
+            
+            const countEl = document.getElementById('total-change-count');
+            if(countEl) {
+                countEl.textContent = total;
+            }
+            return total;
+        }
+
+        function showUnifiedChangesModal() {
+            const modalBody = document.getElementById('changesModalBody');
+            const summaryEl = document.getElementById('changesSummary');
+            
+            // 收集所有section的变更
+            let allSectionsHtml = '';
+            let totalChanges = 0;
+            let totalInserts = 0;
+            let totalUpdates = 0;
+            let totalDeletes = 0;
+            
+            sections.forEach(section => {
+                const sectionChanges = collectSectionChanges(section);
+                if(sectionChanges.length > 0) {
+                    const sectionName = categoryMap[section] || 
+                                       (section === 'product_manage' ? '产品管理' : 
+                                        section === 'user_manage' ? '普通用户' : 
+                                        section === 'admin_manage' ? '管理员' : section);
+                    
+                    // 统计该section的变更类型
+                    const sectionStats = {
+                        inserts: sectionChanges.filter(c => c.source === 'insert').length,
+                        updates: sectionChanges.filter(c => c.source === 'update' && c.type === 'upsert').length,
+                        deletes: sectionChanges.filter(c => c.type === 'delete').length
+                    };
+                    
+                    totalInserts += sectionStats.inserts;
+                    totalUpdates += sectionStats.updates;
+                    totalDeletes += sectionStats.deletes;
+                    totalChanges += sectionChanges.length;
+                    
+                    allSectionsHtml += `
+                        <div class="changes-section-group">
+                            <div class="changes-section-header">
+                                <span class="changes-section-title">${sectionName}</span>
+                                <span class="changes-section-badge">${sectionChanges.length} 项变更</span>
+                            </div>
+                            <div class="changes-section-body">
+                                ${sectionChanges.map(change => renderChangeItem(section, change)).join('')}
+                            </div>
+                        </div>
+                    `;
+                }
+            });
+            
+            if(allSectionsHtml === '') {
+                modalBody.innerHTML = '<div class="no-changes">✨ 暂无待提交的变更</div>';
+                summaryEl.innerHTML = '';
+            } else {
+                modalBody.innerHTML = allSectionsHtml;
+                summaryEl.innerHTML = `
+                    <div class="stats-item">
+                        <strong>总计:</strong> ${totalChanges} 项
+                    </div>
+                    ${totalInserts > 0 ? `<div class="stats-item" style="color:#00d4ff">📝 新增: ${totalInserts}</div>` : ''}
+                    ${totalUpdates > 0 ? `<div class="stats-item" style="color:#00d4ff">✏️ 更新: ${totalUpdates}</div>` : ''}
+                    ${totalDeletes > 0 ? `<div class="stats-item" style="color:#ff7f7f">🗑️ 删除: ${totalDeletes}</div>` : ''}
+                `;
+            }
+            
+            document.getElementById('changesModal').classList.add('show');
+        }
+
+        function collectSectionChanges(section) {
+            const changes = [];
+            
+            // 收集更新和删除
+            Object.entries(changeLog[section]).forEach(([idx, change]) => {
+                changes.push({
+                    ...change,
+                    index: parseInt(idx),
+                    source: 'update',
+                    section: section
+                });
+            });
+            
+            // 收集新增
+            insertCache[section].forEach((row, idx) => {
+                let hasData;
+                if(section === 'archived_income') {
+                    // 归档总收入：只要有日期就算有数据
+                    hasData = row.date;
+                } else if(categoryMap[section]) {
+                    hasData = (row.product || row.date);
+                } else {
+                    hasData = (section === 'product_manage' ? row.name : row.username);
+                }
+                
+                if(hasData) {
+                    changes.push({
+                        type: 'upsert',
+                        data: row,
+                        index: idx,
+                        source: 'insert',
+                        section: section
+                    });
+                }
+            });
+            
+            return changes;
+        }
+
+        function renderChangeItem(section, change) {
+            const typeLabel = change.type === 'delete' ? '删除' : (change.source === 'insert' ? '新增' : '更新');
+            const typeBadgeClass = change.type === 'delete' ? 'change-type-delete' : 'change-type-upsert';
+            const itemClass = change.type === 'delete' ? 'change-item delete-change' : 'change-item';
+            
+            let details = '';
+            if(section === 'archived_income') {
+                // 归档总收入 - 没有产品列
+                const data = change.data || {};
+                details = `
+                    <div><strong>日期:</strong> ${data.date || 'N/A'}</div>
+                    ${change.type !== 'delete' ? `<div><strong>收入(自动计算):</strong> ${(data.income || '0').toLocaleString()}</div>` : ''}
+                `;
+            } else if(categoryMap[section]) {
+                // 数据类别
+                const data = change.data || {};
+                details = `
+                    <div><strong>产品:</strong> ${data.product || 'N/A'}</div>
+                    <div><strong>日期:</strong> ${data.date || 'N/A'}</div>
+                    ${change.type !== 'delete' ? `<div><strong>收入:</strong> ${data.income || '0'}</div>` : ''}
+                `;
+            } else if(section === 'product_manage') {
+                const data = change.data || {};
+                details = `<div><strong>产品名:</strong> ${data.name || 'N/A'}</div>`;
+            } else {
+                // 用户管理
+                const username = change.username || change.data?.username || 'N/A';
+                details = `
+                    <div><strong>用户名:</strong> ${username}</div>
+                    ${change.type !== 'delete' && change.data?.passwordChanged ? '<div><strong>密码:</strong> 已修改</div>' : ''}
+                `;
+            }
+            
+            return `
+                <div class="${itemClass}">
+                    <div class="change-item-header">
+                        <span class="change-type-badge ${typeBadgeClass}">${typeLabel}</span>
+                        <button class="btn btn-danger" style="padding:3px 10px; font-size:11px" 
+                                onclick="removeChange('${section}', '${change.source}', ${change.index})">移除</button>
+                    </div>
+                    <div class="change-details">
+                        ${details}
+                    </div>
+                </div>
+            `;
+        }
+
+        function removeChange(section, source, index) {
+            if(source === 'update') {
+                // 从 changeLog 中移除
+                delete changeLog[section][index];
+            } else if(source === 'insert') {
+                // 清空 insertCache 中的行
+                insertCache[section][index] = {};
+            }
+            
+            // 重新渲染
+            renderTables(section);
+            updateTotalChangeCount();
+            showUnifiedChangesModal(); // 刷新提交区显示
+        }
+
+        function clearAllChanges() {
+            if(!confirm('确定要清空所有待提交的变更吗？此操作不可撤销。')) return;
+            
+            // 清空所有section的变更
+            sections.forEach(s => {
+                changeLog[s] = {};
+                insertCache[s] = [{}, {}];
+                renderTables(s);
+            });
+            
+            updateTotalChangeCount();
+            closeChangesModal();
+            showMsg(activeSection, '已清空所有变更', 'success');
+        }
+
+        function closeChangesModal() {
+            document.getElementById('changesModal').classList.remove('show');
+        }
+
+        function submitFromChangesModal() {
+            // 收集所有有变更的section
+            const sectionsWithChanges = sections.filter(s => updateChangeCount(s) > 0);
+            
+            if(sectionsWithChanges.length === 0) {
+                alert('没有待提交的变更');
+                return;
+            }
+            
+            if(sectionsWithChanges.length === 1) {
+                // 只有一个section有变更，直接提交
+                closeChangesModal();
+                openSubmitModal(sectionsWithChanges[0]);
+            } else {
+                // 多个section有变更，提示用户
+                const sectionNames = sectionsWithChanges.map(s => 
+                    categoryMap[s] || 
+                    (s === 'product_manage' ? '产品管理' : 
+                     s === 'user_manage' ? '普通用户' : 
+                     s === 'admin_manage' ? '管理员' : s)
+                ).join('、');
+                
+                if(confirm(`检测到以下模块有待提交的变更:\n${sectionNames}\n\n将依次提交这些变更，是否继续？`)) {
+                    closeChangesModal();
+                    submitMultipleSections(sectionsWithChanges, 0);
+                }
+            }
+        }
+
+        async function submitMultipleSections(sectionsList, currentIndex) {
+            if(currentIndex >= sectionsList.length) {
+                // 所有section都已提交完成
+                showMsg(activeSection, `✅ 所有变更已成功提交 (共 ${sectionsList.length} 个模块)`, 'success');
+                return;
+            }
+            
+            const section = sectionsList[currentIndex];
+            const sectionName = categoryMap[section] || 
+                               (section === 'product_manage' ? '产品管理' : 
+                                section === 'user_manage' ? '普通用户' : 
+                                section === 'admin_manage' ? '管理员' : section);
+            
+            try {
+                // 显示当前正在提交的section
+                showMsg(activeSection, `⏳ 正在提交 ${sectionName} (${currentIndex + 1}/${sectionsList.length})...`, 'success');
+                
+                // 使用现有的提交逻辑
+                await submitSingleSection(section);
+                
+                // 短暂延迟后提交下一个section
+                setTimeout(() => {
+                    submitMultipleSections(sectionsList, currentIndex + 1);
+                }, 300);
+                
+            } catch(error) {
+                showMsg(activeSection, `❌ 提交 ${sectionName} 时出错: ${error.message}`, 'error');
+                // 继续提交下一个
+                setTimeout(() => {
+                    submitMultipleSections(sectionsList, currentIndex + 1);
+                }, 300);
+            }
+        }
+
+        // 初始化时更新总计数
+        document.addEventListener('DOMContentLoaded', () => {
+            setTimeout(() => {
+                updateTotalChangeCount();
+            }, 500);
+        });
+
+        // ========== 会话倒计时 ==========
+        const sessionUsername = "{{ username|e }}";
+        const sessionExpireTs = "{{ expire_ts }}";
+
+        function formatRemainingTime(seconds) {
+            if (seconds < 0) seconds = 0;
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+        }
+
+        function updateSessionTimer() {
+            const now = Date.now() / 1000;               // 当前时间戳（秒）
+            let remainingSeconds = sessionExpireTs - now;
+            const remainingEl = document.getElementById('remaining-time');
+            if (!remainingEl) return;
+
+            // 会话已过期
+            if (remainingSeconds <= 0) {
+                remainingEl.textContent = '已过期';
+                // 立即跳转登出
+                window.location.href = '/logout';
+                return;
+            }
+
+            remainingEl.textContent = formatRemainingTime(remainingSeconds);
+
+            // 剩余时间 ≤ 5 分钟（300秒） → 变红
+            if (remainingSeconds <= 300) {
+                remainingEl.classList.add('session-expiring');
+            } else {
+                remainingEl.classList.remove('session-expiring');
+            }
+        }
+
+        // 只有有效的过期时间才启动定时器
+        if (sessionExpireTs && sessionExpireTs > 0) {
+            // 立即执行一次，避免空白
+            updateSessionTimer();
+            // 每秒更新
+            setInterval(updateSessionTimer, 1000);
+        } else {
+            // 未获取到有效会话信息（极少情况），隐藏整个会话信息区域
+            const sessionInfo = document.getElementById('session-info');
+            if (sessionInfo) sessionInfo.style.display = 'none';
+        }
+    </script>
+</body>
+</html>

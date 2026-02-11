@@ -220,7 +220,10 @@
     <div class="container">
         <!-- Header -->
         <div class="header">
-            <h1>{{ title }}</h1>
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h1 style="margin: 0;">{{ title }}</h1>
+                <a href="/logout" style="background: linear-gradient(135deg, #43cea2 0%, #185a9d 100%); color: white; padding: 8px 18px; border-radius: 5px; text-decoration: none; font-weight: 600; font-size: 15px; transition: background 0.2s;">登出</a>
+            </div>
             <p class="timestamp">更新时间: {{ timestamp }}</p>
         </div>
 
@@ -417,37 +420,68 @@
             window.addEventListener('resize', () => myChart.resize());
         }
 
-        // 3. Yinlang Trend Chart
+        // 3. Yinlang Trend Chart (修复数据解析与固定31天)
         function renderYinlangChart() {
-            const yinlangTrend = JSON.parse('{{ product_income_trend | tojson | safe }}');
+            // rawData 现在是经过 prepare_for_json 处理后的字典
+            const rawData = JSON.parse('{{ product_income_trend | tojson | safe }}');
             
-            const products = Object.keys(yinlangTrend);
-            const dates = [];
-            const seriesData = [];
+            if (!rawData || Object.keys(rawData).length === 0) return;
 
-            // Generate dates
-            for (let day = 1; day <= 31; day++) {
-                dates.push(`${day}`);
+            // 1. 固定生成 1-31 的日期轴
+            const fixedDates = [];
+            for (let i = 1; i <= 31; i++) {
+                fixedDates.push(i.toString());
             }
 
-            // Process series
-            products.forEach((product, index) => {
-                const values = yinlangTrend[product].slice(0, 31);
-                seriesData.push({
-                    name: product,
-                    type: 'line',
-                    data: values,
-                    smooth: true,
-                    itemStyle: { color: chartColors[index % chartColors.length] }
+            // 2. 构造 ECharts 系列数据
+            const seriesData = Object.entries(rawData).map(([productName, entries], index) => {
+                // 初始化 31 天的数组，默认值为 0
+                const dailyValues = new Array(31).fill(0);
+                
+                // entries 格式为 [["2025-12-01", 1267.0], ...]
+                entries.forEach(item => {
+                    const dateStr = item[0]; // "2025-12-01"
+                    const val = item[1];     // 1267.0
+                    
+                    if (dateStr && typeof dateStr === 'string') {
+                        // 拆分字符串 "2025-12-01" 提取最后一部分 "01"
+                        const parts = dateStr.split('-');
+                        if (parts.length === 3) {
+                            const day = parseInt(parts[2], 10);
+                            if (day >= 1 && day <= 31) {
+                                dailyValues[day - 1] = val; // 填入对应位置
+                            }
+                        }
+                    }
                 });
+                
+                return {
+                    name: productName,
+                    type: 'line',
+                    smooth: true,
+                    data: dailyValues,
+                    itemStyle: { color: chartColors[index % chartColors.length] }
+                };
             });
 
             const myChart = echarts.init(document.getElementById('yinlangChart'));
             const option = {
-                tooltip: { trigger: 'axis', backgroundColor: 'rgba(0, 0, 0, 0.7)', borderColor: '#00d4ff', confine: true, textStyle: { color: '#e8e8e8' } },
+                tooltip: { 
+                    trigger: 'axis', 
+                    backgroundColor: 'rgba(0, 0, 0, 0.7)', 
+                    borderColor: '#00d4ff', 
+                    confine: true, 
+                    textStyle: { color: '#e8e8e8' } 
+                },
+                legend: {
+                    textStyle: { color: '#e8e8e8' },
+                    top: 'top',
+                    type: 'scroll'
+                },
+                grid: { left: 50, right: 20, top: 60, bottom: 50 },
                 xAxis: {
                     type: 'category',
-                    data: dates,
+                    data: fixedDates,
                     axisLabel: { color: '#a0a0a0' },
                     axisLine: { lineStyle: { color: '#00d4ff' } }
                 },
@@ -457,119 +491,203 @@
                     axisLine: { lineStyle: { color: '#00d4ff' } },
                     splitLine: { lineStyle: { color: 'rgba(0, 212, 255, 0.2)' } }
                 },
-                series: seriesData,
-                legend: {
-                    textStyle: { color: '#e8e8e8' },
-                    top: 'top'
-                },
-                grid: { left: 50, right: 20, top: 60, bottom: 50 }
+                series: seriesData
             };
+
             myChart.setOption(option);
             window.addEventListener('resize', () => myChart.resize());
         }
 
         // 4. Non-Unique Trend Chart
         function renderNonUniqueChart() {
-            const nonUniqueTrend = JSON.parse('{{ non_unique_trend | tojson | safe }}');
-            
-            const products = Object.keys(nonUniqueTrend);
-            const dates = [];
-            const seriesData = [];
+            // 输入格式: {'测试1': [['2025-12-01', 10000.0], ['2025-12-15', 20000.0]], '测试2': [...]}
+            const rawData = JSON.parse('{{ non_unique_trend | tojson | safe }}');
+            const chartDom = document.getElementById('nonUniqueChart');
+            if (!chartDom || !rawData) return;
 
-            for (let day = 1; day <= 31; day++) {
-                dates.push(`${day}`);
+            const myChart = echarts.init(chartDom);
+            
+            // 1. 固定生成 1-31 的日期轴
+            const fixedDates = [];
+            for (let i = 1; i <= 31; i++) {
+                fixedDates.push(i.toString());
             }
 
-            products.forEach((product, index) => {
-                const values = nonUniqueTrend[product].slice(0, 31);
-                seriesData.push({
-                    name: product,
-                    type: 'line',
-                    data: values,
-                    smooth: true,
-                    itemStyle: { color: chartColors[index % chartColors.length] },
-                    areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                        { offset: 0, color: `${chartColors[index % chartColors.length]}40` },
-                        { offset: 1, color: `${chartColors[index % chartColors.length]}05` }
-                    ])}
+            // 2. 构造 ECharts 系列数据
+            const seriesData = Object.entries(rawData).map(([productName, entries], index) => {
+                // 初始化 31 天的数组，默认值为 0
+                const dailyValues = new Array(31).fill(0);
+                
+                // entries 格式为 [["2025-12-01", 10000.0], ["2025-12-15", 20000.0]]
+                entries.forEach(item => {
+                    const dateStr = item[0]; // "2025-12-01"
+                    const val = item[1];     // 10000.0
+                    
+                    if (dateStr && typeof dateStr === 'string') {
+                        // 拆分字符串 "2025-12-01" 提取最后一部分 "01"
+                        const parts = dateStr.split('-');
+                        if (parts.length === 3) {
+                            const day = parseInt(parts[2], 10);
+                            if (day >= 1 && day <= 31) {
+                                dailyValues[day - 1] = val; // 填入对应位置
+                            }
+                        }
+                    }
                 });
+                
+                return {
+                    name: productName,
+                    type: 'line',
+                    smooth: true,
+                    data: dailyValues,
+                    itemStyle: { color: chartColors[index % chartColors.length] },
+                    lineStyle: { color: chartColors[index % chartColors.length], width: 2 },
+                    areaStyle: { 
+                        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                            { offset: 0, color: `${chartColors[index % chartColors.length]}40` },
+                            { offset: 1, color: `${chartColors[index % chartColors.length]}05` }
+                        ])
+                    }
+                };
             });
 
-            const myChart = echarts.init(document.getElementById('nonUniqueChart'));
             const option = {
-                tooltip: { trigger: 'axis', backgroundColor: 'rgba(0, 0, 0, 0.7)', borderColor: '#00d4ff', confine: true, textStyle: { color: '#e8e8e8' } },
+                tooltip: { 
+                    trigger: 'axis', 
+                    backgroundColor: 'rgba(0, 0, 0, 0.7)', 
+                    borderColor: '#00d4ff', 
+                    confine: true,
+                    textStyle: { color: '#e8e8e8' },
+                    formatter: function(params) {
+                        let result = '第 ' + params[0].name + ' 天<br/>';
+                        params.forEach(item => {
+                            if (item.value > 0) {
+                                result += item.marker + item.seriesName + ': ' + item.value.toLocaleString() + '<br/>';
+                            }
+                        });
+                        return result;
+                    }
+                },
+                legend: {
+                    textStyle: { color: '#e8e8e8' },
+                    top: 'top',
+                    type: 'scroll'
+                },
+                grid: { left: 50, right: 20, top: 60, bottom: 50 },
                 xAxis: {
                     type: 'category',
-                    data: dates,
+                    data: fixedDates,
                     axisLabel: { color: '#a0a0a0' },
                     axisLine: { lineStyle: { color: '#00d4ff' } }
                 },
                 yAxis: {
                     type: 'value',
-                    axisLabel: { color: '#a0a0a0' },
+                    axisLabel: { 
+                        color: '#a0a0a0',
+                        formatter: function(value) {
+                            return value.toLocaleString();
+                        }
+                    },
                     axisLine: { lineStyle: { color: '#00d4ff' } },
                     splitLine: { lineStyle: { color: 'rgba(0, 212, 255, 0.2)' } }
                 },
-                series: seriesData,
-                legend: {
-                    textStyle: { color: '#e8e8e8' },
-                    top: 'top'
-                },
-                grid: { left: 50, right: 20, top: 60, bottom: 50 }
+                series: seriesData
             };
+            
             myChart.setOption(option);
             window.addEventListener('resize', () => myChart.resize());
         }
 
         // 5. Hongbao Trend Chart
         function renderHongbaoChart() {
-            const hongbaoTrend = JSON.parse('{{ hongbao_trend | tojson | safe }}');
-            
-            const products = Object.keys(hongbaoTrend);
-            const dates = [];
-            const seriesData = [];
+            // 输入格式: {'梁丽琴': [['2025-12-01', 0.0], ['2025-12-02', 0.0], ['2025-12-04', 30.0]]}
+            const rawData = JSON.parse('{{ hongbao_trend | tojson | safe }}');
+            const chartDom = document.getElementById('hongbaoChart');
+            if (!chartDom || !rawData) return;
 
-            for (let day = 1; day <= 31; day++) {
-                dates.push(`${day}`);
+            const myChart = echarts.init(chartDom);
+            
+            // 1. 固定生成 1-31 的日期轴
+            const fixedDates = [];
+            for (let i = 1; i <= 31; i++) {
+                fixedDates.push(i.toString());
             }
 
-            products.forEach((product, index) => {
-                const values = hongbaoTrend[product].slice(0, 31);
-                seriesData.push({
-                    name: product,
-                    type: 'line',
-                    data: values,
-                    smooth: true,
-                    itemStyle: { color: chartColors[index % chartColors.length] },
-                    areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                        { offset: 0, color: `${chartColors[index % chartColors.length]}40` },
-                        { offset: 1, color: `${chartColors[index % chartColors.length]}05` }
-                    ])}
+            // 2. 构造 ECharts 系列数据
+            const seriesData = Object.entries(rawData).map(([productName, entries], index) => {
+                // 初始化 31 天的数组，默认值为 0
+                const dailyValues = new Array(31).fill(0);
+                
+                // entries 格式为 [["2025-12-01", 0.0], ["2025-12-02", 0.0]]
+                entries.forEach(item => {
+                    const dateStr = item[0]; // "2025-12-01"
+                    const val = item[1];     // 0.0
+                    
+                    if (dateStr && typeof dateStr === 'string') {
+                        // 拆分字符串 "2025-12-01" 提取最后一部分 "01"
+                        const parts = dateStr.split('-');
+                        if (parts.length === 3) {
+                            const day = parseInt(parts[2], 10);
+                            if (day >= 1 && day <= 31) {
+                                dailyValues[day - 1] = val; // 填入对应位置
+                            }
+                        }
+                    }
                 });
+                
+                return {
+                    name: productName,
+                    type: 'line',
+                    smooth: true,
+                    data: dailyValues,
+                    itemStyle: { color: chartColors[index % chartColors.length] },
+                    lineStyle: { color: chartColors[index % chartColors.length], width: 2 },
+                    areaStyle: {
+                        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                            { offset: 0, color: `${chartColors[index % chartColors.length]}30` },
+                            { offset: 1, color: `${chartColors[index % chartColors.length]}05` }
+                        ])
+                    }
+                };
             });
 
-            const myChart = echarts.init(document.getElementById('hongbaoChart'));
             const option = {
-                tooltip: { trigger: 'axis', backgroundColor: 'rgba(0, 0, 0, 0.7)', borderColor: '#00d4ff', confine: true, textStyle: { color: '#e8e8e8' } },
+                tooltip: { 
+                    trigger: 'axis', 
+                    backgroundColor: 'rgba(0, 0, 0, 0.7)', 
+                    borderColor: '#00d4ff', 
+                    textStyle: { color: '#e8e8e8' },
+                    formatter: function(params) {
+                        let result = '第 ' + params[0].name + ' 天<br/>';
+                        params.forEach(item => {
+                            if (item.value > 0) {
+                                result += item.marker + item.seriesName + ': ' + item.value + '<br/>';
+                            }
+                        });
+                        return result;
+                    }
+                },
+                legend: {
+                    textStyle: { color: '#e8e8e8' },
+                    top: 'top',
+                    type: 'scroll'
+                },
+                grid: { left: '3%', right: '4%', bottom: '3%', top: 60, containLabel: true },
                 xAxis: {
                     type: 'category',
-                    data: dates,
+                    boundaryGap: false,
+                    data: fixedDates,
                     axisLabel: { color: '#a0a0a0' },
                     axisLine: { lineStyle: { color: '#00d4ff' } }
                 },
                 yAxis: {
                     type: 'value',
                     axisLabel: { color: '#a0a0a0' },
-                    axisLine: { lineStyle: { color: '#00d4ff' } },
-                    splitLine: { lineStyle: { color: 'rgba(0, 212, 255, 0.2)' } }
+                    splitLine: { lineStyle: { color: 'rgba(0, 212, 255, 0.1)' } }
                 },
-                series: seriesData,
-                legend: {
-                    textStyle: { color: '#e8e8e8' },
-                    top: 'top'
-                },
-                grid: { left: 50, right: 20, top: 60, bottom: 50 }
+                series: seriesData
             };
+
             myChart.setOption(option);
             window.addEventListener('resize', () => myChart.resize());
         }

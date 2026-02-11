@@ -4,13 +4,13 @@ import pandas as pd
 import json
 
 @dataclass
-class MainCatalog:
+class MainCategory:
     cat_name:str
     start_col:int
     end_col:int
 
 COL_KW:str = 'Unnamed'
-EXCLUDED_CATALOG:tuple = ('总收入',)
+EXCLUDED_category:tuple = ('总收入',)
 
 if __name__ == '__main__':
     with open('config.preprocess.toml','rb') as fp:
@@ -26,17 +26,17 @@ if __name__ == '__main__':
 
     for idx,col in enumerate(df.columns):
         if COL_KW not in col:
-            main_cats.append(MainCatalog(col,idx,0))
+            main_cats.append(MainCategory(col,idx,0))
 
     # for cat in main_cats:
-    #     cat:MainCatalog
-    #     if cat.cat_name in EXCLUDED_CATALOG:
+    #     cat:MainCategory
+    #     if cat.cat_name in EXCLUDED_category:
     #         main_cats.remove(cat)
 
     end_col = len(df.columns) - 1
 
     for cat in reversed(main_cats):
-        cat:MainCatalog
+        cat:MainCategory
         cat.end_col = end_col
         end_col = cat.start_col - 1
     
@@ -46,7 +46,7 @@ if __name__ == '__main__':
     for i in range(data_start_col + 1, len(df.columns)):
         col_select = df.iloc[0:32,i].values
         for cat in main_cats:
-            cat:MainCatalog
+            cat:MainCategory
             key = cat.cat_name
             if i in range(cat.start_col, cat.end_col + 1):
                 data_body[key][col_select[0]] = tuple(j for j in col_select[1:] if pd.notna(j))

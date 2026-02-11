@@ -1,5 +1,6 @@
 from types import NoneType
 from data_validator import *
+from datetime import datetime, timedelta
 
 def getDailyTotalIncome(data:dict,day:int):
     try:
@@ -83,3 +84,6 @@ def getMontlySummary(data:dict,cat:str,product:str | NoneType = None):
                     if isinstance(val, (int,float)):
                         sum += val
     return sum
+
+def date_conversion(time:datetime, sys_tz:timedelta, db_tz:timedelta) -> datetime:
+    return time - (sys_tz + db_tz)

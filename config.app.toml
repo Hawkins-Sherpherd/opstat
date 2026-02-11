@@ -1,1 +1,7 @@
-data_path = "converted.json"
+db_addr = '172.16.193.20'
+db_port = 3306
+
+[credential]
+authenticator_pass = '12345678'
+admin_pass = '12345678'
+viewer_pass = '12345678'

@@ -42,3 +42,4 @@ Thumbs.db       # Windows
 converted.json
 # *.xlsx
 test.py
+*.toml
