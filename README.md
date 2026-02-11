@@ -4,6 +4,7 @@
 - Python 3.14 或更高
   - 理论上可在更低版本上运行，但本项目在编写时使用 Python 3.14.2
   - 本项目使用的 tomllib 库在 Python 3.11 版本引入
+- MySQL 8.0 或更高
 
 ## 如何运行
 
@@ -36,12 +37,6 @@ source .venv/bin/activate
 ### 安装依赖
 ```
 pip -r requirements.txt
-```
-
-### 生成数据
-在生成数据前，检查 config.preprocess.toml 的内容，默认情况下生成的数据来自于项目目录下的示例数据。
-```
-python preprocess.py
 ```
 
 ### 运行
